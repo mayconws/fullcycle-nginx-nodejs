@@ -11,6 +11,28 @@ const config = {
   database: 'nodedb'
 };
 
+async function waitForDatabase() {
+  const maxRetries = 10;
+  const retryDelay = 3000;
+  
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      console.log(`Tentativa ${i + 1}/${maxRetries} - Conectando ao banco...`);
+      const connection = await mysql.createConnection(config);
+      await connection.execute('SELECT 1');
+      await connection.end();
+      console.log('Banco de dados conectado com sucesso!');
+      return true;
+    } catch (error) {
+      console.log(`Falha na conexão (tentativa ${i + 1}):`, error.message);
+      if (i === maxRetries - 1) {
+        throw new Error('Não foi possível conectar ao banco após múltiplas tentativas');
+      }
+      await new Promise(resolve => setTimeout(resolve, retryDelay));
+    }
+  }
+}
+
 async function initDatabase() {
   try {
     const connection = await mysql.createConnection(config);
@@ -24,10 +46,10 @@ async function initDatabase() {
     `);
 
     await connection.end();
-    console.log('Database initialized successfully');
+    console.log('Tabela people inicializada');
   } catch (error) {
-    console.error('Error initializing database:', error);
-    setTimeout(initDatabase, 5000);
+    console.error('Erro ao inicializar tabela:', error);
+    throw error;
   }
 }
 
@@ -64,7 +86,20 @@ app.get('/', async (req, res) => {
   }
 });
 
-app.listen(port, () => {
-  console.log(`App running on port ${port}`);
-  initDatabase();
-});
+async function startApp() {
+  try {
+    console.log('Iniciando aplicação...');
+    await waitForDatabase();
+    await initDatabase();
+    
+    app.listen(port, () => {
+      console.log(`App rodando na porta ${port}`);
+      console.log('Aplicação pronta para receber requisições!');
+    });
+  } catch (error) {
+    console.error('Erro crítico ao iniciar aplicação:', error);
+    process.exit(1);
+  }
+}
+
+startApp();
